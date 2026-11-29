@@ -70,22 +70,30 @@ def parse_args():
     return parser.parse_args()
 
 
-def main():
-    args = parse_args()
-    features_path = Path(args.features)
+def evaluate_probe(features_path, output_dir, seed=0):
+    features_path = Path(features_path)
+
     if not features_path.is_file():
         raise SystemExit(f"Missing features: {features_path}")
-    output_dir = Path(args.output_dir)
+
+    output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     data = np.load(features_path)
     assert_feature_splits_disjoint(data)
+
     scaler = StandardScaler()
     x_train = scaler.fit_transform(data["train_features"])
-    classifier = LogisticRegression(max_iter=2000, random_state=args.seed)
+
+    classifier = LogisticRegression(
+        max_iter=2000,
+        random_state=seed
+    )
     classifier.fit(x_train, data["train_labels"])
 
     reports = []
+    results = {}
+
     for split_name in ("val", "test"):
         metrics = score_split(
             split_name,
@@ -94,17 +102,37 @@ def main():
             data[f"{split_name}_features"],
             data[f"{split_name}_labels"],
         )
-        text = format_report(metrics)
-        print(text)
-        reports.append(text)
+
+        results[split_name] = metrics
+        reports.append(format_report(metrics))
+
         np.savetxt(
             output_dir / f"confusion_matrix_{split_name}.csv",
             metrics["confusion_matrix"],
             delimiter=",",
             fmt="%d",
         )
-    (output_dir / "metrics.txt").write_text("".join(reports), encoding="utf-8")
-    print(f"saved {output_dir / 'metrics.txt'}")
+
+    (output_dir / "metrics.txt").write_text(
+        "".join(reports), encoding="utf-8"
+    )
+
+    return results
+
+
+def main():
+    args = parse_args()
+
+    results = evaluate_probe(
+        args.features,
+        args.output_dir,
+        seed=args.seed
+    )
+
+    for metrics in results.values():
+        print(format_report(metrics))
+
+    print(f"saved {Path(args.output_dir) / 'metrics.txt'}")
 
 
 if __name__ == "__main__":
