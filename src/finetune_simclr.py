@@ -16,6 +16,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
+import os
 
 SRC_DIR = Path(__file__).resolve().parent
 if str(SRC_DIR) not in sys.path:
@@ -24,12 +25,12 @@ if str(SRC_DIR) not in sys.path:
 from model import ViTBackboneNet
 from simclr_loss import add_contrastive_loss
 
-DATA_DIR = SRC_DIR / "data"
+DATA_DIR = Path(os.environ.get("BRAINIAC_DATA_DIR", str(SRC_DIR / "data"))).resolve()
 TRAIN_IMAGES = DATA_DIR / "brain_train_image_final.npy"
 TRAIN_LABELS = DATA_DIR / "brain_train_label.npy"
 TEST_IMAGES = DATA_DIR / "brain_test_image_final.npy"
 TEST_LABELS = DATA_DIR / "brain_test_label.npy"
-PRETRAINED_CKPT = SRC_DIR / "checkpoints" / "BrainIAC.ckpt"
+PRETRAINED_CKPT = Path(os.environ.get("BRAINIAC_PRETRAINED_CKPT",str(SRC_DIR / "checkpoints" / "BrainIAC.ckpt"))).resolve()
 BEST_CKPT = SRC_DIR / "checkpoints" / "BrainIAC_simclr_finetuned.ckpt"
 LAST_CKPT = SRC_DIR / "checkpoints" / "BrainIAC_simclr_finetuned_last.ckpt"
 
