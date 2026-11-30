@@ -1,0 +1,388 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\title{Adapting BrainIAC for Brain MRI Classification}
+\subtitle{Does continued contrastive learning improve CN/MCI/AD classification?}
+\author{Rishi Edupalli \and Mughesh Kumar \and Tejas Venu \and Haochen Liu}
+\institute{UVA CS/ECE 4501/6501/6782: Machine Learning in Image Analysis}
+\date{December 7th, 2026}
+
+\begin{document}
+
+% 1
+\begin{frame}
+    \titlepage
+    \vfill
+    \footnotesize
+    Based on Tak et al.,
+    \emph{A generalizable foundation model for analysis of human brain MRI},
+    Nature Neuroscience, 2026.
+\end{frame}
+
+% 2
+\begin{frame}{Outline}
+    \begin{enumerate}
+        \item Background and related work
+        \item Problem and research question
+        \item Methodology and experiments
+        \item Critique and future directions
+    \end{enumerate}
+\end{frame}
+
+% 3
+\begin{frame}{Background: Transferable Representations}
+    \small
+    \begin{tabular}{@{}p{0.19\textwidth}p{0.35\textwidth}p{0.37\textwidth}@{}}
+        \toprule
+        Approach & Representation learning & Main consideration \\
+        \midrule
+        Supervised learning
+        & Features learned from task labels
+        & Requires labeled training data \\[0.6em]
+
+        SimCLR
+        & Contrast augmented views of the same image
+        & Augmentations and batch size matter \\[0.6em]
+
+        DINOv3
+        & General visual features learned through self-supervision
+        & Transfer to MRI requires evaluation \\[0.6em]
+
+        BrainIAC
+        & Contrastive pretraining on brain MRI
+        & Transfer to our slice dataset requires evaluation \\
+        \bottomrule
+    \end{tabular}
+
+    \bigskip
+    \textbf{Our comparison:} BrainIAC before and after adaptation.
+
+    \medskip
+    We do not directly compare against natural-image pretrained models.
+
+    \vfill
+    \tiny Chen et al., 2020; Sim\'eoni et al., 2025; Tak et al., 2026.
+\end{frame}
+
+% 4
+\begin{frame}{Problem and Research Question}
+    \begin{itemize}
+        \item Classify brain MRI slices into three categories:
+        \begin{itemize}
+            \item Cognitively normal (CN)
+            \item Mild cognitive impairment (MCI)
+            \item Alzheimer's disease (AD)
+        \end{itemize}
+        \item Limited labeled data motivates transferring pretrained features.
+        \item Differences in acquisition, image format, and population may
+              limit transfer to the target dataset.
+    \end{itemize}
+
+    \bigskip
+    \begin{block}{Research question}
+        Does continued contrastive learning on the provided training images
+        improve BrainIAC's representations for CN/MCI/AD classification?
+    \end{block}
+\end{frame}
+
+% 5
+\begin{frame}{BrainIAC: Pretraining to Our Task}
+    \begin{columns}[T]
+        \begin{column}{0.48\textwidth}
+            \textbf{Original paper}
+            \begin{itemize}
+                \item Contrastive self-supervised learning on brain MRI.
+                \item Pretrained on 32,015 scans from 16 datasets.
+                \item Evaluated across multiple downstream tasks.
+            \end{itemize}
+        \end{column}
+
+        \begin{column}{0.48\textwidth}
+            \textbf{Encoder used in our code}
+            \begin{itemize}
+                \item 3D Vision Transformer.
+                \item Input: $1\times96\times96\times96$.
+                \item Patches: $16\times16\times16$.
+                \item 12 layers; hidden dimension 768.
+                \item 768-dimensional feature vector.
+            \end{itemize}
+        \end{column}
+    \end{columns}
+
+    \bigskip
+    \begin{block}{Transfer learning}
+        Start with pretrained weights, then evaluate whether target-domain
+        adaptation improves the learned representation.
+    \end{block}
+
+    \vfill
+    \tiny Tak et al., 2026; project implementation: \texttt{src/model.py}.
+\end{frame}
+
+% 6
+\begin{frame}{Experimental Design}
+    \small
+    \begin{tabular}{@{}p{0.25\textwidth}p{0.33\textwidth}p{0.33\textwidth}@{}}
+        \toprule
+        Stage & Pretrained baseline & Adapted model \\
+        \midrule
+        Initialization
+        & Pretrained BrainIAC
+        & Same pretrained BrainIAC \\[0.5em]
+
+        Adaptation
+        & None
+        & SimCLR on training subset \\[0.5em]
+
+        Feature extraction
+        & Frozen encoder
+        & Frozen adapted encoder \\[0.5em]
+
+        Classification
+        & Linear probe
+        & Newly trained linear probe \\[0.5em]
+
+        Evaluation
+        & Validation and test
+        & Same validation and test splits \\
+        \bottomrule
+    \end{tabular}
+
+    \bigskip
+    \begin{itemize}
+        \item Stratified 80/20 split of the provided training set.
+        \item Provided test set reserved for downstream evaluation.
+        \item Same preprocessing and probe procedure for both encoders.
+    \end{itemize}
+\end{frame}
+
+% 7
+\begin{frame}{Preparing 2D Slices for a 3D Encoder}
+    \begin{enumerate}
+        \item Select channel 1 from each two-channel input.
+        \item Standardize each slice:
+        \[
+            x_{\mathrm{norm}}
+            =
+            \frac{x-\operatorname{mean}(x)}
+            {\max\!\left(\operatorname{std}(x),10^{-6}\right)}.
+        \]
+        \item Resize to $96\times96$.
+        \item Repeat the slice through depth to form a $96^3$ input.
+    \end{enumerate}
+
+    \medskip
+    \begin{block}{Preprocessing qualifications}
+        \begin{itemize}
+            \item Repeated slices add no anatomical depth information.
+            \item Channel 0 is excluded as a potential label shortcut;
+                  this assumption requires verification against the data.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+% 8
+\begin{frame}{Continued Contrastive Learning}
+    Generate two independent augmented views of each training slice:
+    \[
+        x_i=t_i(x),
+        \qquad
+        x_j=t_j(x).
+    \]
+
+    Encode and project each view:
+    \[
+        h_i=f_\theta(x_i)\in\mathbb{R}^{768},
+        \qquad
+        z_i=g_\phi(h_i)\in\mathbb{R}^{2048}.
+    \]
+
+    \begin{itemize}
+        \item Positive pair: two views of the same slice.
+        \item Negatives: views of other slices in the batch.
+        \item Update the encoder and projection head.
+        \item Class labels are not used in the contrastive loss.
+    \end{itemize}
+
+    \medskip
+    \textbf{Augmentations:} random resized crop, horizontal flip,
+    brightness/contrast changes, and Gaussian blur.
+\end{frame}
+
+% 9
+\begin{frame}{Contrastive Objective and Training Setup}
+    \small
+    For a positive pair $(i,j)$ among $2B$ augmented views:
+    \[
+        \ell_{i,j}
+        =
+        -\log
+        \frac{
+            \exp\!\left(\operatorname{sim}(z_i,z_j)/\tau\right)
+        }{
+            \displaystyle
+            \sum_{\substack{k=1\\k\ne i}}^{2B}
+            \exp\!\left(\operatorname{sim}(z_i,z_k)/\tau\right)
+        }.
+    \]
+    Here $\operatorname{sim}$ is cosine similarity and $\tau$ is temperature.
+    Both directions of each positive pair contribute.
+
+    \medskip
+    \centering
+    \begin{tabular}{@{}ll@{}}
+        \toprule
+        Setting & Configured value \\
+        \midrule
+        Optimizer & AdamW \\
+        Learning rate & $10^{-4}$ \\
+        Weight decay & $3\times10^{-5}$ \\
+        Batch size & 8 source images / 16 views \\
+        Temperature & $0.1$ \\
+        Schedule & 5-epoch warmup, then cosine decay \\
+        Default training length & 50 epochs \\
+        Checkpoint selection & Lowest validation contrastive loss \\
+        \bottomrule
+    \end{tabular}
+
+    \vfill
+    \raggedright
+\end{frame}
+
+% 10
+\begin{frame}{Linear Probing and Evaluation}
+    Freeze the encoder and extract features:
+    \[
+        h=f_\theta(x)\in\mathbb{R}^{768}.
+    \]
+
+    Train a three-class linear classifier:
+    \[
+        p(y=c\mid x)
+        =
+        \operatorname{softmax}(Wh+b)_c.
+    \]
+
+    \begin{itemize}
+        \item Standardize features using training-set statistics only.
+        \item Fit multiclass logistic regression on training features.
+        \item Repeat independently for pretrained and adapted encoders.
+    \end{itemize}
+
+    \bigskip
+    \textbf{Evaluation:}
+    accuracy, macro precision, macro recall, macro F1,
+    macro one-vs-rest AUROC, and confusion matrices.
+\end{frame}
+
+% 11
+\begin{frame}{Results: Before and After Adaptation}
+    \begin{center}
+        \begin{tabular}{@{}lrr@{}}
+            \toprule
+            Test metric & Pretrained & Adapted \\
+            \midrule
+            Accuracy        & 72.01\% & \textbf{75.43\%} \\
+            Macro precision & 0.7170  & \textbf{0.7568} \\
+            Macro recall    & 0.7176  & \textbf{0.7509} \\
+            Macro F1        & 0.7172  & \textbf{0.7524} \\
+            Macro AUROC     & 0.8571  & \textbf{0.8625} \\
+            \bottomrule
+        \end{tabular}
+    \end{center}
+
+    \medskip
+    \begin{itemize}
+        \item Accuracy improved by \textbf{3.42 percentage points}.
+        \item Correct predictions increased from \textbf{211 to 221 out of 293}.
+        \item AUROC improved modestly: $\Delta=0.0054$.
+    \end{itemize}
+
+    \begin{block}{Interpretation}
+        This run suggests improved linear separability after adaptation.
+        Repeated runs are needed to assess reliability.
+    \end{block}
+
+    \vfill
+\end{frame}
+
+% 12
+\begin{frame}{Critique, Future Work, and Conclusion}
+    \begin{columns}[T]
+        \begin{column}{0.48\textwidth}
+            \textbf{Limitations}
+            \begin{itemize}
+                \item Repeated 2D slices differ from genuine 3D inputs.
+                \item Duplicate checks do not establish patient separation.
+                \item One run; no uncertainty estimates.
+                \item No natural-image-model baseline.
+            \end{itemize}
+        \end{column}
+
+        \begin{column}{0.48\textwidth}
+            \textbf{Next steps}
+            \begin{itemize}
+                \item Verify preprocessing and reproduce results.
+                \item Repeat across random seeds.
+                \item Evaluate augmentation choices.
+                \item Compare with a natural-image encoder.
+            \end{itemize}
+        \end{column}
+    \end{columns}
+
+    \bigskip
+    \begin{block}{Conclusion}
+        Continued contrastive adaptation improved the recorded classification
+        results, with a larger gain in accuracy than in AUROC.
+    \end{block}
+\end{frame}
+
+% 13
+\begin{frame}{References}
+    \footnotesize
+    \begin{thebibliography}{9}
+        \bibitem{brainiac}
+        Tak et al.
+        \newblock A generalizable foundation model for analysis of human brain MRI.
+        \newblock \emph{Nature Neuroscience}, 2026.
+        \newblock \href{https://www.nature.com/articles/s41593-026-02202-6}
+        {doi:10.1038/s41593-026-02202-6}.
+
+        \bibitem{simclr}
+        Chen et al.
+        \newblock A Simple Framework for Contrastive Learning of Visual Representations.
+        \newblock \emph{ICML}, 2020.
+        \newblock \href{https://arxiv.org/abs/2002.05709}{arXiv:2002.05709}.
+
+        \bibitem{dinov3}
+        Sim\'eoni et al.
+        \newblock DINOv3.
+        \newblock 2025.
+        \newblock \href{https://arxiv.org/abs/2508.10104}{arXiv:2508.10104}.
+
+        \bibitem{code}
+        Project implementation and recorded results.
+        \newblock
+        \href{https://github.com/rishiedupalli/BrainIAC/tree/Mughesh}
+        {BrainIAC}.
+    \end{thebibliography}
+\end{frame}
+
+% 14
+\begin{frame}
+    \titlepage
+    \vfill
+    \footnotesize
+    Based on Tak et al.,
+    \emph{A generalizable foundation model for analysis of human brain MRI},
+    Nature Neuroscience, 2026.
+\end{frame}
+
+\end{document}
