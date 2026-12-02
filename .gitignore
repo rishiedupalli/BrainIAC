@@ -30,3 +30,8 @@ venv/
 env/
 .vscode/
 .idea/
+
+# Generated experiment artifacts
+results/**/features/
+results/**/checkpoints/
+results/**/logs/
