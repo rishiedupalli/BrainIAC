@@ -1,0 +1,20 @@
+val
+accuracy: 0.7100
+precision: 0.7127
+recall: 0.7098
+f1: 0.7111
+auroc: 0.8558
+confusion_matrix:
+[[92,  7, 23],
+ [ 7, 69, 19],
+ [25, 15, 74]]
+test
+accuracy: 0.6689
+precision: 0.6642
+recall: 0.6649
+f1: 0.6642
+auroc: 0.8061
+confusion_matrix:
+[[81, 13, 14],
+ [13, 53, 18],
+ [19, 20, 62]]

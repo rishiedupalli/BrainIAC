@@ -1,4 +1,3 @@
-
 #!/bin/bash
 #SBATCH --job-name=brainiac_E5
 #SBATCH --account=mlia
